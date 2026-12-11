@@ -41,6 +41,35 @@
                 - A throw through C++ frames does not run their
                   destructors.
 
+    Suspended scopes:
+
+        pf_exception_suspend_t b;
+        pf_exception_suspend(stack, &b);
+        rc = parse(stack, text);
+        e = pf_exception_resume(stack, &b);
+        if (rc) {
+            free(buf);
+            return e ? pf_rethrow(stack, e) : rc;
+        }
+
+        void pf_exception_suspend(pf_exception_stack_t *s,
+                                  pf_exception_suspend_t *b)
+                Starts a scope where no throw on `s` jumps out: try blocks
+                outside it catch nothing, so a throw returns its code and
+                the functions called clean up through their return paths.
+                Try blocks opened inside it work as usual. Scopes nest.
+                With a NULL `s` it does nothing.
+        const pf_exception_t *pf_exception_resume(pf_exception_stack_t *s,
+                                                  pf_exception_suspend_t *b)
+                Ends the scope `b`; the outer try blocks catch again. Returns
+                the last exception that a try block outside would have had
+                (to pf_rethrow it), or NULL when there was none. Its `msg`
+                is good until the next throw on `s`.
+                Rules, as for try blocks: end every scope with
+                pf_exception_resume, in reverse order and on every path; an
+                open scope left behind fails an assertion at the next try
+                block or scope that ends.
+
     Throwing (the call site and PF_EXCEPTION_MODULE are added):
 
         int PF_THROW(stack, code, msg)
@@ -49,7 +78,8 @@
                 Throws `code` with a message, copied into the stack's
                 message buffer (cut to fit; without a buffer, `msg` / `fmt`
                 itself is kept). Returns `code` when no try block catches
-                it; a `code` of 0 and a NULL `stack` throw nothing.
+                it; a `code` of 0 and a NULL `stack` throw nothing. Each
+                throw needs a return path (see above).
         PF_EXCEPTION_MODULE     The module of exceptions thrown with the
                                 macros (default 0); define it before
                                 including this header.
@@ -65,6 +95,7 @@
                                 file, line, func  where (see above)
                                 msg            the message, or NULL
         pf_exception_stack_t    Private fields; one stack per thread.
+        pf_exception_suspend_t  Private fields; a suspended scope.
         void pf_exception_stack_init(pf_exception_stack_t *s, char *msg_buf,
                                      size_t msg_size)
                 An empty stack, copying messages into `msg_buf` (may be
@@ -129,6 +160,14 @@ typedef struct pf_exception_stack_t {
     size_t pf__msg_size;
 } pf_exception_stack_t;
 
+typedef struct pf_exception_suspend_t {
+    /* Private. On the stack's chain, marked by its `pf__prev`. */
+    pf_exception_frame_t pf__frame;
+    pf_exception_frame_t *pf__outer;
+    pf_exception_t pf__stopped;
+    int pf__has_stopped;
+} pf_exception_suspend_t;
+
 PF_API void pf_exception_stack_init(
     pf_exception_stack_t *s, char *msg_buf, size_t msg_size
 );
@@ -164,6 +203,13 @@ PF_PRINTF(7, 0) PF_API int pf_vthrowf_at(
     va_list ap
 );
 PF_API int pf_rethrow(pf_exception_stack_t *s, const pf_exception_t *e);
+
+PF_API void pf_exception_suspend(
+    pf_exception_stack_t *s, pf_exception_suspend_t *b
+);
+PF_API const pf_exception_t *pf_exception_resume(
+    pf_exception_stack_t *s, pf_exception_suspend_t *b
+);
 
 /* What the try macros call. */
 PF_API void pf__try_push(

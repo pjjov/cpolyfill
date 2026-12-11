@@ -357,6 +357,145 @@ static int test_left_early(int seed, int i) {
     return 0;
 }
 
+/* Frees its buffer and passes the error on, which a suspended scope makes
+   possible without a try block of its own. */
+static int with_cleanup(pf_exception_stack_t *s, volatile int *freed) {
+    pf_exception_suspend_t b;
+    const pf_exception_t *e;
+    int rc;
+
+    pf_exception_suspend(s, &b);
+    rc = PF_THROW(s, 12, "inside");
+    e = pf_exception_resume(s, &b);
+    if (rc) {
+        *freed = 1;
+        return e ? pf_rethrow(s, e) : rc;
+    }
+    return 0;
+}
+
+static int test_suspend(int seed, int i) {
+    pf_exception_stack_t s;
+    pf_exception_suspend_t b, b2;
+    const pf_exception_t *stopped;
+    volatile int stage = 0, freed = 0;
+    (void)seed, (void)i;
+
+    pf_exception_stack_init(&s, NULL, 0);
+    PF_TRY(&s, 0, 0) {
+        /* Nothing thrown: no exception. */
+        pf_exception_suspend(&s, &b);
+        PF_ASSERT_ALWAYS_NULL(pf_exception_resume(&s, &b));
+
+        /* A throw returns; the scope keeps the last one. */
+        pf_exception_suspend(&s, &b);
+        PF_ASSERT_ALWAYS_EQ(PF_THROW(&s, 5, "first"), 5);
+        PF_ASSERT_ALWAYS_EQ(PF_THROW(&s, 6, "second"), 6);
+        stopped = pf_exception_resume(&s, &b);
+        PF_ASSERT_ALWAYS_NOT_NULL(stopped);
+        PF_ASSERT_ALWAYS_EQ(stopped->code, 6);
+        PF_ASSERT_ALWAYS_EQ(stopped->module, 7);
+        PF_ASSERT_ALWAYS_STR_EQ(stopped->msg, "second");
+
+        /* Try blocks inside work; what they catch is not kept. */
+        pf_exception_suspend(&s, &b);
+        PF_TRY(&s, 0, 0) { PF_THROW(&s, 7, "inner"); }
+        PF_CATCH(e) { stage = 1; }
+        PF_TRY_END;
+        /* One that does not match lets it stop at the scope. */
+        PF_TRY(&s, 0, 99) {
+            PF_ASSERT_ALWAYS_EQ(PF_THROW(&s, 8, "past"), 8);
+            stage = 2;
+        }
+        PF_CATCH(e) { stage = -1; }
+        PF_TRY_END;
+        stopped = pf_exception_resume(&s, &b);
+        PF_ASSERT_ALWAYS_EQ(stage, 2);
+        PF_ASSERT_ALWAYS_EQ(stopped->code, 8);
+
+        /* Nested scopes: the innermost keeps it. */
+        pf_exception_suspend(&s, &b);
+        pf_exception_suspend(&s, &b2);
+        PF_THROW(&s, 9, "nested");
+        PF_ASSERT_ALWAYS_EQ(pf_exception_resume(&s, &b2)->code, 9);
+        PF_ASSERT_ALWAYS_NULL(pf_exception_resume(&s, &b));
+
+        /* Throwing again after resume jumps. */
+        PF_THROW(&s, 10, "out");
+        stage = -2;
+    }
+    PF_CATCH(e) {
+        PF_ASSERT_ALWAYS_EQ(e->code, 10);
+        stage = 3;
+    }
+    PF_TRY_END;
+    PF_ASSERT_ALWAYS_EQ(stage, 3);
+
+    /* Clean up, then rethrow to the try block outside. */
+    stage = 0;
+    PF_TRY(&s, 0, 0) {
+        with_cleanup(&s, &freed);
+        stage = -1;
+    }
+    PF_CATCH(e) {
+        PF_ASSERT_ALWAYS_EQ(e->code, 12);
+        PF_ASSERT_ALWAYS_STR_EQ(e->msg, "inside");
+        stage = 1;
+    }
+    PF_TRY_END;
+    PF_ASSERT_ALWAYS(stage == 1 && freed);
+    /* Without any try block the code comes back. */
+    freed = 0;
+    PF_ASSERT_ALWAYS_EQ(with_cleanup(&s, &freed), 12);
+    PF_ASSERT_ALWAYS(freed);
+
+    /* Without a stack nothing happens. */
+    pf_exception_suspend(NULL, &b);
+    PF_ASSERT_ALWAYS_EQ(PF_THROW(NULL, 4, "none"), 4);
+    PF_ASSERT_ALWAYS_NULL(pf_exception_resume(NULL, &b));
+    freed = 0;
+    PF_ASSERT_ALWAYS_EQ(with_cleanup(NULL, &freed), 12);
+    PF_ASSERT_ALWAYS(freed);
+    return 0;
+}
+
+static int leave_suspended(pf_exception_stack_t *s) {
+    pf_exception_suspend_t b;
+    pf_exception_suspend(s, &b);
+    return 1;
+}
+
+/* A scope not ended is noticed by the enclosing try block; a try block
+   left early, by the enclosing scope. */
+static int test_suspend_left(int seed, int i) {
+    pf_exception_stack_t s;
+    pf_exception_suspend_t b;
+    pf_assert_handler_fn prev;
+    volatile int noticed = 0;
+    (void)seed, (void)i;
+
+    pf_exception_stack_init(&s, NULL, 0);
+    prev = pf_set_assert_handler(jump_back);
+    if (setjmp(env) == 0) {
+        PF_TRY(&s, 0, 0) { leave_suspended(&s); }
+        PF_CATCH(e) { }
+        PF_TRY_END;
+    } else {
+        noticed = 1;
+    }
+    pf_exception_stack_init(&s, NULL, 0);
+    if (setjmp(env) == 0) {
+        pf_exception_suspend(&s, &b);
+        leave_early(&s);
+        pf_exception_resume(&s, &b);
+    } else {
+        noticed++;
+    }
+    pf_set_assert_handler(prev);
+    PF_ASSERT_ALWAYS_EQ(noticed, 2);
+    return 0;
+}
+
 static int thread_stack(void *arg) {
     pf_exception_stack_t *s = pf_exception_thread_stack();
     volatile int caught = 0;
@@ -425,6 +564,8 @@ pf_test_t suite_exception[] = {
     { test_location, "location" },
     { test_rethrow, "rethrow" },
     { test_left_early, "left_early" },
+    { test_suspend, "suspend" },
+    { test_suspend_left, "suspend_left" },
     { test_thread_stack, "thread_stack" },
     { 0 },
 };
