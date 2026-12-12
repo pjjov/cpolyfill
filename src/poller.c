@@ -65,7 +65,8 @@ void pf__poller_emit(pf__poller *p, int id, unsigned events) {
     e->data = r->data;
     r->batch = p->batch;
     r->out = p->count++;
-    if ((r->events & PF_POLL_ONESHOT) || r->kind == PF__PK_PROCESS) {
+    if ((r->events & PF_POLL_ONESHOT) || r->kind == PF__PK_PROCESS
+        || r->kind == PF__PK_LOOKUP) {
         r->armed = false;
         if (r->in_backend)
             p->be->update(p, r);
@@ -238,7 +239,8 @@ int pf__poller_add(
     r->events = events;
     r->data = data;
     id = r->id;
-    if (kind == PF__PK_PROCESS && ((pf_process_t *)obj)->pf__done) {
+    if ((kind == PF__PK_PROCESS && ((pf_process_t *)obj)->pf__done)
+        || (kind == PF__PK_LOOKUP && h == -1)) {
         /* Ended already: reported by the next wait. */
         r->ready_now = true;
         p->nready++;

@@ -17,6 +17,7 @@ public_headers = files(
     'fs.h',
     'io.h',
     'log.h',
+    'lookup.h',
     'macro.h',
     'mman.h',
     'overflow.h',

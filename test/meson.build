@@ -18,6 +18,7 @@ suites = [
     'fs',
     'io',
     'log',
+    'lookup',
     'macro',
     'mman',
     'overflow',

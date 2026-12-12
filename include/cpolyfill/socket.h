@@ -162,6 +162,13 @@
                 `flags`: PF_RESOLVE_PASSIVE (a NULL `host` is the wildcard
                 address rather than loopback), PF_RESOLVE_NUMERIC (no
                 name lookups).
+        int pf_resolve_until(const char *host, const char *service,
+                             int family, int type, unsigned flags,
+                             pf_sockaddr_t *out, size_t max,
+                             const struct timespec *deadline)
+                pf_resolve that gives up with PF_ETIMEDOUT once the
+                absolute UTC `deadline` (NULL: none) passes, through
+                <cpolyfill/lookup.h>.
         int pf_inet_pton(int family, const char *src, void *dst)
         const char *pf_inet_ntop(int family, const void *src, char *dst,
                                  size_t size)
@@ -354,6 +361,16 @@ PF_API int pf_resolve(
     unsigned flags,
     pf_sockaddr_t *out,
     size_t max
+);
+PF_API int pf_resolve_until(
+    const char *host,
+    const char *service,
+    int family,
+    int type,
+    unsigned flags,
+    pf_sockaddr_t *out,
+    size_t max,
+    const struct timespec *deadline
 );
 PF_API int pf_inet_pton(int family, const char *src, void *dst);
 PF_API const char *pf_inet_ntop(

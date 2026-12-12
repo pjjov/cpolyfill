@@ -16,6 +16,7 @@ sources = files(
     'fs.c',
     'io.c',
     'log.c',
+    'lookup.c',
     'mman.c',
     'pipe.c',
     'process.c',
@@ -82,6 +83,8 @@ endforeach
 internal = {
     # cli.c offers --help and --color when argparse is built.
     'HAVE_ARGPARSE': have_argparse,
+    # lookup.c offers pf_poller_add_lookup when the poller is built.
+    'HAVE_POLLER': have_poller,
     # string.c, stdlib.c, errno.c.
     'HAVE_QSORT_R_BSD': qsort_r_bsd,
     'HAVE_GETC_UNLOCKED': cc.links(

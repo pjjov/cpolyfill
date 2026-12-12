@@ -29,8 +29,12 @@ enum {
     PF__PK_PROCESS,     /* h: pidfd or HANDLE; obj: pf_process_t */
     PF__PK_SHUTDOWN,    /* h: pf_shutdown_fd() or pf_shutdown_handle() */
     PF__PK_HANDLE,      /* h: a waitable HANDLE (Windows) */
-    PF__PK_WATCHER      /* h: the watcher's descriptor or HANDLE; obj: the
+    PF__PK_WATCHER,     /* h: the watcher's descriptor or HANDLE; obj: the
                            watcher */
+    PF__PK_LOOKUP       /* h: a descriptor that becomes readable (POSIX) or
+                           an event that is set (Windows) when the lookup
+                           is done, -1 if it was done already; obj: the
+                           lookup */
 };
 
 typedef struct pf__preg {

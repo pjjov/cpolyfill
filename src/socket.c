@@ -1222,21 +1222,16 @@ PF_API int pf_getnameinfo(
 #endif
 }
 
-PF_API int pf_resolve(
+/* getaddrinfo with pf_resolve's arguments. */
+static int pf__resolve_ai(
     const char *host,
     const char *service,
     int family,
     int type,
     unsigned flags,
-    pf_sockaddr_t *out,
-    size_t max
+    struct addrinfo **res
 ) {
-    struct addrinfo hints, *res = NULL, *ai;
-    size_t count = 0;
-    int rc;
-
-    if (!out || max == 0)
-        return PF_EINVAL;
+    struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = family;
     hints.ai_socktype = type;
@@ -1246,9 +1241,15 @@ PF_API int pf_resolve(
         hints.ai_flags |= AI_NUMERICHOST;
     if (!host && !service)
         service = "0";
-    rc = pf_getaddrinfo(host, service, &hints, &res);
-    if (rc)
-        return rc;
+    return pf_getaddrinfo(host, service, &hints, res);
+}
+
+/* Copies the addresses of `res` into `out[0..max)`, each once: how many. */
+static size_t pf__resolve_copy(
+    const struct addrinfo *res, pf_sockaddr_t *out, size_t max
+) {
+    const struct addrinfo *ai;
+    size_t count = 0;
     for (ai = res; ai && count < max; ai = ai->ai_next) {
         pf_sockaddr_t a;
         size_t i;
@@ -1264,10 +1265,67 @@ PF_API int pf_resolve(
         if (!dup)
             out[count++] = a;
     }
+    return count;
+}
+
+PF_API int pf_resolve(
+    const char *host,
+    const char *service,
+    int family,
+    int type,
+    unsigned flags,
+    pf_sockaddr_t *out,
+    size_t max
+) {
+    struct addrinfo *res = NULL;
+    size_t count;
+    int rc;
+
+    if (!out || max == 0)
+        return PF_EINVAL;
+    rc = pf__resolve_ai(host, service, family, type, flags, &res);
+    if (rc)
+        return rc;
+    count = pf__resolve_copy(res, out, max);
     pf_freeaddrinfo(res);
     if (count == 0)
         return PF_ENOENT;
     return count > INT_MAX ? INT_MAX : (int)count;
+}
+
+int pf__resolve_all(
+    const char *host,
+    const char *service,
+    int family,
+    int type,
+    unsigned flags,
+    pf_sockaddr_t **out
+) {
+    struct addrinfo *res = NULL, *ai;
+    size_t n = 0, count;
+    int rc;
+
+    *out = NULL;
+    rc = pf__resolve_ai(host, service, family, type, flags, &res);
+    if (rc)
+        return rc;
+    for (ai = res; ai; ai = ai->ai_next)
+        n++;
+    if (n > INT_MAX)
+        n = INT_MAX;
+    *out = n ? (pf_sockaddr_t *)malloc(n * sizeof(**out)) : NULL;
+    if (n && !*out) {
+        pf_freeaddrinfo(res);
+        return PF_ENOMEM;
+    }
+    count = pf__resolve_copy(res, *out, n);
+    pf_freeaddrinfo(res);
+    if (count == 0) {
+        free(*out);
+        *out = NULL;
+        return PF_ENOENT;
+    }
+    return (int)count;
 }
 
 PF_API int pf_inet_pton(int family, const char *src, void *dst) {

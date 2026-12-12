@@ -263,4 +263,20 @@ struct pf_process_t;
 int pf__process_adopt(struct pf_process_t *p, long pid);
 #endif
 
+/* pf_resolve into a new array (released with free): the count, or a
+   PF_E* code (socket.c, for lookup.c). */
+struct pf_sockaddr_t;
+int pf__resolve_all(
+    const char *host,
+    const char *service,
+    int family,
+    int type,
+    unsigned flags,
+    struct pf_sockaddr_t **out
+);
+
+/* Holds the lookups in the queue while `paused` (lookup.c, for the
+   tests). Without threads, lookups run in pf_lookup_start regardless. */
+void pf__lookup_pause(bool paused);
+
 #endif /* CPOLYFILL_INTERNAL_H */

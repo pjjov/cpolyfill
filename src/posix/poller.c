@@ -38,7 +38,8 @@
 /* Registrations that report PF_POLL_FIRED when their descriptor is
    readable. */
 static bool pf__fired_kind(int kind) {
-    return kind == PF__PK_PROCESS || kind == PF__PK_SHUTDOWN;
+    return kind == PF__PK_PROCESS || kind == PF__PK_SHUTDOWN
+        || kind == PF__PK_LOOKUP;
 }
 
 /* The descriptor to wait on, or a PF_E* code. */
