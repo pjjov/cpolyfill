@@ -157,6 +157,10 @@ C17 or C23, or C++11 and newer. The library itself needs a C11 compiler.
 | Windows 10 and newer | Win32 | I/O completion port | `ReadDirectoryChangesW` | Sleeping is finer than a millisecond from version 1803 on. |
 | Other POSIX systems (Cygwin, Haiku, Emscripten, ...) | pthreads, where found | `poll()` | scanning every half second | The poller cannot wait for processes. |
 
+The system log of `<cpolyfill/log.h>` is the systemd journal on Linux
+(syslog where the journal does not run), syslog on other POSIX systems,
+and the Application event log on Windows.
+
 Each header describes its own platform differences in its top comment.
 
 ## Conventions
@@ -265,6 +269,7 @@ Each header is documented in a comment at its top.
 | [signal.h](include/cpolyfill/signal.h) | Shutting down cleanly on Ctrl+C, SIGTERM, a closed console window, ... |
 | [pipe.h](include/cpolyfill/pipe.h) | Anonymous pipes, and named pipes between processes. |
 | [socket.h](include/cpolyfill/socket.h) | BSD sockets with one behaviour on every platform, Unix domain sockets on Windows too. |
+| [lookup.h](include/cpolyfill/lookup.h) | Name lookups that do not block: with a deadline, cancellable, and reported by the poller. |
 | [random.h](include/cpolyfill/random.h) | The system's secure random generator, and a fast one for everything else. |
 | [sysinfo.h](include/cpolyfill/sysinfo.h) | Processors, memory, the operating system and the host name. |
 | [term.h](include/cpolyfill/term.h) | Terminal detection, size, raw input and colour support. |
@@ -276,6 +281,7 @@ Each header is documented in a comment at its top.
 | Header | Description |
 | ------ | ----------- |
 | [exception.h](include/cpolyfill/exception.h) | Exceptions on `setjmp` / `longjmp`, shareable between libraries. |
+| [log.h](include/cpolyfill/log.h) | Logging with levels to the terminal, files, the systemd journal, syslog or the Windows event log. |
 | [argparse.h](include/cpolyfill/argparse.h) | Command line parsing (option `argparse`). |
 | [cli.h](include/cpolyfill/cli.h) | Styled output, help text, prompts, spinners and progress bars (option `cli`). |
 | [daemon.h](include/cpolyfill/daemon.h) | Background services: detaching, single-instance lock, PID file, systemd notifications (option `daemon`). |
@@ -292,6 +298,7 @@ the public headers only. They are built with the library (option
 | [count_lines.c](examples/count_lines.c) | Reading a whole file on another thread, portable error codes. |
 | [echo_server.c](examples/echo_server.c) | A TCP server on one thread: sockets, the poller, a clean shutdown on Ctrl+C (option `poller`). |
 | [watch_dir.c](examples/watch_dir.c) | Printing changes to directory trees: argument parsing, file watching (options `watch` and `argparse`). |
+| [resolve.c](examples/resolve.c) | Looking up several host names at once with a time limit: name lookups, the poller, logging (option `poller`). |
 
 ```sh
 build/examples/echo_server 7777      # then: nc 127.0.0.1 7777

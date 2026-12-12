@@ -7,6 +7,7 @@ example_options = is_msvc ? [] : ['c_std=c99']
 
 examples = {'count_lines': true, 'echo_server': have_poller}
 examples += {'watch_dir': have_watch and have_argparse}
+examples += {'resolve': have_poller}
 
 foreach name, wanted : examples
     if wanted
@@ -44,6 +45,22 @@ if have_watch and have_argparse
         args: ['does-not-exist'],
         should_fail: true,
         timeout: 5,
+        suite: 'examples',
+    )
+endif
+if have_poller
+    # Numeric and local names only: no network needed.
+    test(
+        'resolve',
+        resolve_exe,
+        args: ['-v', '127.0.0.1', '::1', 'localhost'],
+        suite: 'examples',
+    )
+    test(
+        'resolve-bad-name',
+        resolve_exe,
+        args: ['no such host.invalid'],
+        should_fail: true,
         suite: 'examples',
     )
 endif
