@@ -128,7 +128,36 @@ and so on) come with the dependency, so you do not list them yourself.
 | `poller` | `auto` | Waiting for sockets, pipes, timers and processes, `<cpolyfill/poller.h>`. |
 | `watch` | `auto` | File and directory change notifications, `<cpolyfill/watch.h>`. Needs `poller`. |
 | `tests` | `true` | Build the tests (ignored when cpolyfill is a subproject). |
+| `examples` | `true` | Build the [examples](#examples) (ignored when cpolyfill is a subproject). |
 | `known_bugs` | `false` | Run the tests of known defects instead of reporting them as TODO. |
+
+With `auto`, a module is built unless something it needs is missing:
+
+- `threads` needs pthreads on POSIX systems (Windows threads are always
+  there). Without it the library still builds, and `pf_thrd_create`
+  fails at run time.
+- `watch` needs `poller`, so it is left out when the poller is disabled
+  (and setting it to `enabled` then fails).
+- The other modules need nothing from the system, so `auto` builds them.
+
+`disabled` leaves a module out of the library and its header out of the
+installation. `enabled` makes the configuration fail if the module cannot
+be built.
+
+## Platform support
+
+Compilers: GCC, Clang and MSVC. Code using the headers may be C99, C11,
+C17 or C23, or C++11 and newer. The library itself needs a C11 compiler.
+
+| System | Threads | Poller | File watching | Notes |
+| ------ | ------- | ------ | ------------- | ----- |
+| Linux, Android | pthreads | epoll | inotify | Waiting for a process in the poller needs Linux 5.3. |
+| macOS, iOS | pthreads | kqueue | kqueue | Unnamed semaphores are emulated. |
+| FreeBSD, OpenBSD, NetBSD, DragonFly BSD | pthreads | kqueue | kqueue | |
+| Windows 10 and newer | Win32 | I/O completion port | `ReadDirectoryChangesW` | Sleeping is finer than a millisecond from version 1803 on. |
+| Other POSIX systems (Cygwin, Haiku, Emscripten, ...) | pthreads, where found | `poll()` | scanning every half second | The poller cannot wait for processes. |
+
+Each header describes its own platform differences in its top comment.
 
 ## Conventions
 
@@ -141,12 +170,32 @@ and so on) come with the dependency, so you do not list them yourself.
 - **Strings and paths** are UTF-8 on every platform. On Windows the
   library converts them to UTF-16 for the wide API, and supports long paths.
 - **Memory.** Functions that allocate take an optional
-  `allocator_t *`; `NULL` means the library's default. Functions
+  `struct allocator_t *` ([custom allocators](#custom-allocators));
+  `NULL` means the library's default. Functions
   that stand in for standard ones (`pf_strdup`, `pf_asprintf`,
   `pf_getline`, ...) return memory to release with `free`.
 - **Detection macros** in `<cpolyfill/platform.h>` (`PF_OS_*`, `PF_CC_*`,
   `PF_ARCH_*`, `PF_STD_*`, ...) are always defined, to `0` or `1`, so they
   work in `#if` and with `-Wundef`.
+
+### Custom allocators
+
+A custom allocator must satisfy the interface defined by
+[allocator_t](https://github.com/pjjov/allocator_t): a struct whose first
+member is one function that allocates, resizes and frees.
+
+```c
+typedef void *(allocator_fn)(allocator_t *self, void *ptr, size_t old,
+                             size_t size, size_t zalign);
+
+struct allocator_t {
+    allocator_fn *const interface;
+};
+```
+
+Include `allocator.h` from that repository to define one. cpolyfill only
+declares `struct allocator_t`, so its headers do not depend on it. Keep
+an allocator alive for as long as anything made with it is.
 
 ### Standard names
 
@@ -232,6 +281,25 @@ Each header is documented in a comment at its top.
 | [daemon.h](include/cpolyfill/daemon.h) | Background services: detaching, single-instance lock, PID file, systemd notifications (option `daemon`). |
 | [test.h](include/cpolyfill/test.h) | A unit-test runner with process isolation, timeouts and TAP output (option `test`). |
 
+## Examples
+
+Small, complete programs in [examples/](examples), built as C99 against
+the public headers only. They are built with the library (option
+`examples`) and land in `build/examples/`.
+
+| Example | Shows |
+| ------- | ----- |
+| [count_lines.c](examples/count_lines.c) | Reading a whole file on another thread, portable error codes. |
+| [echo_server.c](examples/echo_server.c) | A TCP server on one thread: sockets, the poller, a clean shutdown on Ctrl+C (option `poller`). |
+| [watch_dir.c](examples/watch_dir.c) | Printing changes to directory trees: argument parsing, file watching (options `watch` and `argparse`). |
+
+```sh
+build/examples/echo_server 7777      # then: nc 127.0.0.1 7777
+build/examples/watch_dir -r src
+```
+
+`meson test -C build --suite examples` runs the examples as smoke tests.
+
 ## Testing
 
 ```sh
@@ -264,11 +332,21 @@ for example) are skipped, not failed. Tests of known, unfixed defects are
 registered with `KNOWN_BUG(...)` and reported as TODO; configure with
 `-Dknown_bugs=true` to run them.
 
-Sanitizer builds are useful too:
+Before a change is done, run the tests in these configurations as well,
+because each one finds bugs the others miss:
+
+| Build | Setup | Finds |
+| ----- | ----- | ----- |
+| `build-asan` | `CC=clang meson setup build-asan -Db_sanitize=address,undefined -Db_lundef=false` | Memory errors and undefined behaviour. |
+| `build-tsan` | `CC=clang meson setup build-tsan -Db_sanitize=thread -Db_lundef=false` | Data races. |
+| `build-m32` | `meson setup build-m32 -Dc_args=-m32 -Dc_link_args=-m32 -Dcpp_args=-m32 -Dcpp_link_args=-m32` | 32-bit `size_t`, `long` and time issues. |
+| `build-static` | `meson setup build-static -Ddefault_library=static` | Code that works only as a shared library, and system libraries missing from the dependency. |
+| `build-nothreads` | `meson setup build-nothreads -Dthreads=disabled` | Code that assumes threads exist. |
 
 ```sh
-CC=clang meson setup build-asan -Db_sanitize=address,undefined -Db_lundef=false
-meson test -C build-asan
+for b in build build-asan build-tsan build-m32 build-static build-nothreads; do
+    meson test -C $b || break
+done
 ```
 
 ## License
