@@ -45,6 +45,7 @@ extern pf_test_t suite_errno[];
 extern pf_test_t suite_exception[];
 extern pf_test_t suite_fs[];
 extern pf_test_t suite_io[];
+extern pf_test_t suite_log[];
 extern pf_test_t suite_macro[];
 extern pf_test_t suite_mman[];
 extern pf_test_t suite_overflow[];
@@ -107,6 +108,7 @@ int main(int argc, char *argv[]) {
         { "exception", 1, suite_exception },
         { "fs", 1, suite_fs },
         { "io", 1, suite_io },
+        { "log", 1, suite_log },
         { "macro", 1, suite_macro },
         { "mman", 1, suite_mman },
         { "overflow", 3, suite_overflow },

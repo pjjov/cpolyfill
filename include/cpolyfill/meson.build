@@ -16,6 +16,7 @@ public_headers = files(
     'exception.h',
     'fs.h',
     'io.h',
+    'log.h',
     'macro.h',
     'mman.h',
     'overflow.h',

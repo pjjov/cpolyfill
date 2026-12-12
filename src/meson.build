@@ -15,6 +15,7 @@ sources = files(
     'exception.c',
     'fs.c',
     'io.c',
+    'log.c',
     'mman.c',
     'pipe.c',
     'process.c',

@@ -17,6 +17,7 @@ suites = [
     'exception',
     'fs',
     'io',
+    'log',
     'macro',
     'mman',
     'overflow',
