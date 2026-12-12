@@ -63,3 +63,10 @@ option(
     value: 'auto',
     description: 'File and directory change notifications, <cpolyfill/watch.h>. Needs the poller.',
 )
+
+option(
+    'examples',
+    type: 'boolean',
+    value: true,
+    description: 'Build the examples in examples/ (ignored when cpolyfill is a subproject).',
+)

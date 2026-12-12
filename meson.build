@@ -52,3 +52,7 @@ if not meson.is_subproject() and get_option('tests')
         warning('The tests are not built: they need the test module (-Dtest).')
     endif
 endif
+
+if not meson.is_subproject() and get_option('examples')
+    subdir('examples')
+endif
