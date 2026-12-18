@@ -89,6 +89,18 @@
                 connection). `flags` are the system's MSG_*. On Windows a
                 call moves at most INT_MAX bytes. A non-blocking socket
                 that would block gives PF_EAGAIN.
+        pf_ssize_t pf_sendfile(pf_socket_t s, int fd, pf_off_t off,
+                               size_t n)
+                Sends up to `n` bytes of the open file `fd`, from offset
+                `off`, on a connected stream socket: the bytes sent, often
+                fewer than `n` (call again with the offset moved on), or 0
+                if `off` is at or past the end of the file or `n` is 0. A
+                non-blocking socket gives PF_EAGAIN if nothing could be
+                sent; PF_EINVAL for a negative `off`. Linux, macOS and
+                FreeBSD send without copying through the program, where
+                the file allows it; elsewhere (Windows too) a call reads
+                and sends at most 16 KiB. On Windows this moves the file
+                position, like pf_pread.
         int pf_shutdown(pf_socket_t s, int how)
                 PF_SHUT_RD, PF_SHUT_WR or PF_SHUT_RDWR.
         int pf_socket_close(pf_socket_t s)
@@ -309,6 +321,7 @@ PF_API pf_ssize_t pf_sendto(
 );
 PF_API pf_ssize_t
 pf_recvfrom(pf_socket_t s, void *buf, size_t n, int flags, pf_sockaddr_t *from);
+PF_API pf_ssize_t pf_sendfile(pf_socket_t s, int fd, pf_off_t off, size_t n);
 PF_API int pf_shutdown(pf_socket_t s, int how);
 PF_API int pf_socket_close(pf_socket_t s);
 PF_API int pf_getsockname(pf_socket_t s, pf_sockaddr_t *addr);

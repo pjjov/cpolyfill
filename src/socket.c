@@ -25,6 +25,17 @@
     #include <unistd.h>
 #endif
 
+/* The native sendfile, for pf_sendfile. */
+#if PF_OS_LINUX
+    #include <sys/sendfile.h>
+    #define PF__SENDFILE 1
+#elif PF_OS_MACOS || PF_OS_FREEBSD
+    #include <sys/uio.h>
+    #define PF__SENDFILE 1
+#else
+    #define PF__SENDFILE 0
+#endif
+
 #define PF__UN_OFFSET offsetof(struct sockaddr_un, sun_path)
 
 /* ---- Common helpers ---------------------------------------------------- */
@@ -821,6 +832,84 @@ PF_API pf_ssize_t pf_recvfrom(
             return pf__neterr();
     }
 #endif
+}
+
+#if PF__SENDFILE
+/* One call of the system's sendfile: the bytes sent, or -1 with errno. An
+   interrupted or would-block call that sent something is a success. */
+static ssize_t pf__sendfile_sys(int s, int fd, off_t off, size_t n) {
+    #if PF_OS_LINUX
+    return sendfile(s, fd, &off, n);
+    #else
+    off_t sent = 0;
+    int rc;
+        #if PF_OS_MACOS
+    sent = (off_t)n;
+    rc = sendfile(fd, s, off, &sent, NULL, 0);
+        #else
+    rc = sendfile(fd, s, off, n, NULL, &sent, 0);
+        #endif
+    if (rc == 0)
+        return (ssize_t)sent;
+    /* With other errors, `sent` may not have been written. */
+    if ((errno == EAGAIN || errno == EINTR) && sent > 0)
+        return (ssize_t)sent;
+    return -1;
+    #endif
+}
+#endif
+
+/* pf_sendfile through a buffer. What is read but not sent is read again by
+   the next call, at its offset. */
+static pf_ssize_t pf__sendfile_copy(
+    pf_socket_t s, int fd, pf_off_t off, size_t n
+) {
+    char buf[16384];
+    pf_ssize_t got;
+
+    if (n > sizeof(buf))
+        n = sizeof(buf);
+    do
+        got = pf_pread(fd, buf, n, off);
+    while (got < 0 && errno == EINTR);
+    if (got < 0)
+        return pf_error_from_errno(errno);
+    if (got == 0)
+        return 0;
+    return pf_send(s, buf, (size_t)got, 0);
+}
+
+PF_API pf_ssize_t pf_sendfile(pf_socket_t s, int fd, pf_off_t off, size_t n) {
+    PF__INIT();
+    if (off < 0)
+        return PF_EINVAL;
+    /* To the BSDs, 0 means the rest of the file. */
+    if (n == 0)
+        return 0;
+#if PF__SENDFILE
+    if ((off_t)off == off) {
+        size_t max = n > INT_MAX ? INT_MAX : n;
+        pf__sigpipe_t guard;
+        ssize_t r;
+
+        do {
+            /* sendfile has no MSG_NOSIGNAL. A short count may also come
+               from a connection that was closed on the way. */
+            pf__sigpipe_block(&guard);
+            r = pf__sendfile_sys(s, fd, (off_t)off, max);
+            pf__sigpipe_restore(
+                &guard, r < 0 ? errno == EPIPE : (size_t)r < max
+            );
+        } while (r < 0 && errno == EINTR);
+        if (r >= 0)
+            return r;
+        /* Not for this kind of file or socket. */
+        if (errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP
+            && errno != ENOTSUP)
+            return pf__neterr();
+    }
+#endif
+    return pf__sendfile_copy(s, fd, off, n);
 }
 
 PF_API int pf_shutdown(pf_socket_t s, int how) {

@@ -574,35 +574,14 @@ static int pf__stream_fd(const pf_stream_t *s) {
 /* write() that reports a closed pipe as PF_EPIPE without raising SIGPIPE
    in this process. */
 static pf_ssize_t pf__write_nosig(int fd, const void *buf, size_t n) {
-    sigset_t pipe_set, old, pending;
-    bool was_pending;
+    pf__sigpipe_t guard;
     ssize_t rc;
-    int err;
 
-    sigemptyset(&pipe_set);
-    sigaddset(&pipe_set, SIGPIPE);
-#if PF_CONFIG_THREADS
-    pthread_sigmask(SIG_BLOCK, &pipe_set, &old);
-#else
-    sigprocmask(SIG_BLOCK, &pipe_set, &old);
-#endif
-    was_pending = sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE);
+    pf__sigpipe_block(&guard);
     rc = write(fd, buf, n);
-    err = errno;
-    if (rc < 0 && err == EPIPE && !was_pending) {
-        /* Take the SIGPIPE this write raised before unblocking. */
-        int sig;
-        sigpending(&pending);
-        if (sigismember(&pending, SIGPIPE))
-            sigwait(&pipe_set, &sig);
-    }
-#if PF_CONFIG_THREADS
-    pthread_sigmask(SIG_SETMASK, &old, NULL);
-#else
-    sigprocmask(SIG_SETMASK, &old, NULL);
-#endif
+    pf__sigpipe_restore(&guard, rc < 0 && errno == EPIPE);
     if (rc < 0)
-        return pf_error_from_errno(err);
+        return pf_error_from_errno(errno);
     return (pf_ssize_t)rc;
 }
 

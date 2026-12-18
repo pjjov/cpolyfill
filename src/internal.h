@@ -256,11 +256,24 @@ struct pf_pipe_server_t;
 int pf__pipe_server_poll_handle(struct pf_pipe_server_t *srv, intptr_t *h);
 
 #if !PF_OS_WINDOWS
+    #include <signal.h>
+
 /* Makes `p` track a child made with fork, so pf_process_wait (with a
    deadline), pf_process_kill and pf_process_free work on it
    (posix/process.c, used by test.c). */
 struct pf_process_t;
 int pf__process_adopt(struct pf_process_t *p, long pid);
+
+/* Around a call that may raise SIGPIPE and cannot be told not to
+   (posix/io.c): pf__sigpipe_block keeps the signal from being delivered to
+   this thread, pf__sigpipe_restore undoes it, after taking the signal the
+   call raised if `raised` says it may have. errno is preserved. */
+typedef struct pf__sigpipe_t {
+    sigset_t old;
+    bool was_pending;
+} pf__sigpipe_t;
+void pf__sigpipe_block(pf__sigpipe_t *g);
+void pf__sigpipe_restore(const pf__sigpipe_t *g, bool raised);
 #endif
 
 /* pf_resolve into a new array (released with free): the count, or a

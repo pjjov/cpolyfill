@@ -11,10 +11,44 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#if PF_CONFIG_THREADS
+    #include <pthread.h>
+    #define PF__SIGMASK pthread_sigmask
+#else
+    #define PF__SIGMASK sigprocmask
+#endif
+
+void pf__sigpipe_block(pf__sigpipe_t *g) {
+    sigset_t set, pending;
+    int err = errno;
+
+    sigemptyset(&set);
+    sigaddset(&set, SIGPIPE);
+    PF__SIGMASK(SIG_BLOCK, &set, &g->old);
+    g->was_pending = sigpending(&pending) == 0
+        && sigismember(&pending, SIGPIPE) == 1;
+    errno = err;
+}
+
+void pf__sigpipe_restore(const pf__sigpipe_t *g, bool raised) {
+    sigset_t set, pending;
+    int err = errno, sig;
+
+    if (raised && !g->was_pending && sigpending(&pending) == 0
+        && sigismember(&pending, SIGPIPE) == 1) {
+        sigemptyset(&set);
+        sigaddset(&set, SIGPIPE);
+        sigwait(&set, &sig);
+    }
+    PF__SIGMASK(SIG_SETMASK, &g->old, NULL);
+    errno = err;
+}
 
 PF_API int pf_open(const char *path, int flags, pf_mode_t mode) {
     int fd;

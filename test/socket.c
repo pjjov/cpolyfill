@@ -17,6 +17,7 @@
 #include <string.h>
 #if PF_OS_POSIX
     #include <fcntl.h>
+    #include <signal.h>
 #endif
 
 #include "check.h"
@@ -435,6 +436,147 @@ static int test_epipe(int seed, int i) {
     return 0;
 }
 
+#define SENDFILE_SIZE (1 << 20)
+
+static unsigned char file_byte(size_t at) {
+    return (unsigned char)(at * 7 + (at >> 8));
+}
+
+static int test_sendfile(int seed, int i) {
+    static unsigned char data[SENDFILE_SIZE], got[SENDFILE_SIZE];
+    char dir[PF_PATH_MAX];
+    const char *path;
+    pf_socket_t lst, c, a;
+    size_t k, sent = 100, received = 100;
+    bool blocked = false;
+    pf_ssize_t r;
+    int fd;
+    (void)seed, (void)i;
+
+    for (k = 0; k < sizeof(data); k++)
+        data[k] = file_byte(k);
+    test_tmpdir(dir, sizeof(dir));
+    path = test_path(0, dir, "data");
+    PF_ASSERT_ALWAYS_EQ(pf_write_file(path, data, sizeof(data), 0), 0);
+    fd = pf_open(path, PF_O_RDONLY, 0);
+    PF_ASSERT_ALWAYS_GE(fd, 0);
+    tcp_pair(&lst, &c, &a);
+
+    /* A range, then the edges. */
+    r = pf_sendfile(c, fd, 1000, 5);
+    PF_ASSERT_ALWAYS_EQ(r, 5);
+    PF_ASSERT_ALWAYS_EQ(pf_recv(a, got, 5, MSG_WAITALL), 5);
+    PF_ASSERT_ALWAYS_MEM_EQ(got, data + 1000, 5);
+    r = pf_sendfile(c, fd, SENDFILE_SIZE - 3, 100);
+    PF_ASSERT_ALWAYS_EQ(r, 3);
+    PF_ASSERT_ALWAYS_EQ(pf_recv(a, got, 3, MSG_WAITALL), 3);
+    PF_ASSERT_ALWAYS_MEM_EQ(got, data + SENDFILE_SIZE - 3, 3);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(c, fd, SENDFILE_SIZE, 100), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(c, fd, SENDFILE_SIZE + 10, 100), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(c, fd, 0, 0), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(c, fd, -1, 1), PF_EINVAL);
+#if !PF_OS_WINDOWS
+    PF_ASSERT_ALWAYS_EQ(pf_lseek(fd, 0, SEEK_CUR), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(c, -1, 0, 1), PF_EBADF);
+#endif
+
+    /* Without blocking: reads only once the socket is full, so that there
+       are partial sends, and nothing is lost or sent twice. */
+    PF_ASSERT_ALWAYS_EQ(pf_socket_set_nonblocking(c, true), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_socket_set_send_buffer(c, 32768), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_socket_set_recv_buffer(a, 32768), 0);
+    while (received < sizeof(data)) {
+        r = sent < sizeof(data)
+            ? pf_sendfile(c, fd, (pf_off_t)sent, sizeof(data) - sent)
+            : PF_EAGAIN;
+        if (r > 0) {
+            sent += (size_t)r;
+            continue;
+        }
+        PF_ASSERT_ALWAYS_EQ(r, PF_EAGAIN);
+        blocked = blocked || sent < sizeof(data);
+        r = pf_recv(a, got + received, sizeof(got) - received, 0);
+        PF_ASSERT_ALWAYS_GT(r, 0);
+        received += (size_t)r;
+    }
+    PF_ASSERT_ALWAYS(blocked);
+    PF_ASSERT_ALWAYS_EQ(received, sent);
+    PF_ASSERT_ALWAYS_MEM_EQ(got + 100, data + 100, sizeof(data) - 100);
+
+    pf_socket_close(c);
+    pf_socket_close(a);
+    pf_socket_close(lst);
+    pf_close(fd);
+    PF_ASSERT_ALWAYS_EQ(pf_remove_all(dir), 0);
+    return 0;
+}
+
+static int test_sendfile_epipe(int seed, int i) {
+    char dir[PF_PATH_MAX];
+    const char *path;
+    pf_socket_t s[2];
+    pf_ssize_t r = 0;
+    int fd, k;
+    (void)seed, (void)i;
+
+    test_tmpdir(dir, sizeof(dir));
+    path = test_path(0, dir, "data");
+    test_write(path, "data");
+    fd = pf_open(path, PF_O_RDONLY, 0);
+    PF_ASSERT_ALWAYS_GE(fd, 0);
+
+    /* With SIGPIPE at its default, a signal would end the test. */
+    PF_ASSERT_ALWAYS_EQ(pf_socketpair(s, AF_UNIX, SOCK_STREAM, 0), 0);
+    pf_socket_close(s[1]);
+    for (k = 0; k < 4 && r >= 0; k++)
+        r = pf_sendfile(s[0], fd, 0, 4);
+    PF_ASSERT_ALWAYS_MSG(
+        r == PF_EPIPE || r == PF_ECONNRESET, "%s", pf_error_name((int)r)
+    );
+#if PF_OS_POSIX
+    {
+        /* Neither left pending nor left blocked. */
+        sigset_t set;
+        PF_ASSERT_ALWAYS_EQ(sigpending(&set), 0);
+        PF_ASSERT_ALWAYS_EQ(sigismember(&set, SIGPIPE), 0);
+        PF_ASSERT_ALWAYS_EQ(sigprocmask(SIG_BLOCK, NULL, &set), 0);
+        PF_ASSERT_ALWAYS_EQ(sigismember(&set, SIGPIPE), 0);
+    }
+#endif
+    pf_socket_close(s[0]);
+    pf_close(fd);
+    PF_ASSERT_ALWAYS_EQ(pf_remove_all(dir), 0);
+    return 0;
+}
+
+/* A file that Linux's sendfile refuses, so that the copy is used. */
+static int test_sendfile_copy(int seed, int i) {
+#if PF_OS_LINUX
+    pf_socket_t s[2];
+    char want[64], got[64];
+    pf_ssize_t n;
+    int fd;
+    (void)seed, (void)i;
+
+    fd = pf_open("/proc/self/maps", PF_O_RDONLY, 0);
+    if (fd < 0)
+        return SKIP("no /proc/self/maps");
+    n = pf_pread(fd, want, sizeof(want), 0);
+    PF_ASSERT_ALWAYS_GT(n, 0);
+    PF_ASSERT_ALWAYS_EQ(pf_socketpair(s, AF_UNIX, SOCK_STREAM, 0), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sendfile(s[0], fd, 0, (size_t)n), n);
+    PF_ASSERT_ALWAYS_EQ(pf_recv(s[1], got, (size_t)n, MSG_WAITALL), n);
+    PF_ASSERT_ALWAYS_MEM_EQ(got, want, (size_t)n);
+    pf_socket_close(s[0]);
+    pf_socket_close(s[1]);
+    pf_close(fd);
+    return 0;
+#else
+    (void)seed, (void)i;
+    return SKIP("Linux only");
+#endif
+}
+
 static int test_poll(int seed, int i) {
     pf_socket_t s[2];
     pf_pollfd_t p[2];
@@ -552,6 +694,9 @@ pf_test_t suite_socket[] = {
     { test_unix, "unix" },
     { test_socketpair, "socketpair" },
     { test_epipe, "epipe" },
+    { test_sendfile, "sendfile" },
+    { test_sendfile_epipe, "sendfile_epipe" },
+    { test_sendfile_copy, "sendfile_copy" },
     { test_poll, "poll" },
     { test_options, "options" },
     { test_stream, "stream" },

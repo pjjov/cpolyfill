@@ -85,6 +85,7 @@ thread fails at run time.
 | `fork`+`exec`, `popen`, `CreateProcess` | `pf_spawn`, `pf_process_run` | process.h |
 | `signal(SIGINT, ...)`, `SetConsoleCtrlHandler` | `pf_shutdown_init`, `pf_shutdown_requested` | signal.h |
 | Winsock / BSD socket `#ifdef`s | `pf_socket`, `pf_tcp_connect`, `pf_tcp_listen` | socket.h |
+| `sendfile` / `TransmitFile` | `pf_sendfile` (may send less than asked; 0 at the end of the file) | socket.h |
 | `getaddrinfo` | `pf_resolve`; with a deadline `pf_resolve_until` | socket.h |
 | a lookup that must not block | `pf_lookup_start` + `pf_lookup_wait` or the poller | lookup.h |
 | `select`, `epoll`, `kqueue`, IOCP | `pf_poller_*` | poller.h |
