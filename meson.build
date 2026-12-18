@@ -15,6 +15,38 @@ cc = meson.get_compiler('c')
 is_msvc = cc.get_argument_syntax() == 'msvc'
 is_windows = host_machine.system() == 'windows'
 
+# ThreadSanitizer's longjmp decodes the saved stack pointer itself, and with
+# some C libraries (glibc 2.44, which moved its pointer guard) it does so
+# wrongly and ends the program: "can't find longjmp buf". It does not
+# intercept _longjmp, which does the same jump; only stack traces after one
+# may show functions that were left.
+sanitize = get_option('b_sanitize')
+if meson.version().version_compare('>= 1.8')
+    sanitize = ','.join(sanitize)
+endif
+if 'thread' in sanitize.split(',') and meson.can_run_host_binaries()
+    longjmp_test = '''
+        #include <setjmp.h>
+        static jmp_buf env;
+        int main(void) {
+            if (setjmp(env) == 0)
+                longjmp(env, 1);
+            return 0;
+        }'''
+    tsan_args = ['-fsanitize=thread']
+    if cc.run(
+        longjmp_test,
+        args: tsan_args,
+        name: 'longjmp works with ThreadSanitizer',
+    ).returncode() != 0 and cc.run(
+        longjmp_test,
+        args: tsan_args + '-Dlongjmp=_longjmp',
+        name: '_longjmp works with ThreadSanitizer',
+    ).returncode() == 0
+        add_project_arguments('-Dlongjmp=_longjmp', language: 'c')
+    endif
+endif
+
 # System libraries the library needs (src/meson.build). They are passed on
 # to everything that depends on cpolyfill, so users never list them.
 sys_deps = []
