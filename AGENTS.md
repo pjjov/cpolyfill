@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 Guidance for AI coding agents working on cpolyfill. Read
 [README.md](README.md) for what the library is; this file is about how
 to change it. For adding or changing a module, follow
-[.claude/skills/cpolyfill-module/SKILL.md](.claude/skills/cpolyfill-module/SKILL.md).
+[SKILL.md](SKILL.md).
 
 ## Working with the maintainer
 
