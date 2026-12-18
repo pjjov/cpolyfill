@@ -81,6 +81,68 @@ PF_API int pf_test_skip(const char *fmt, ...) {
     return PF_TEST_SKIP;
 }
 
+/* ---- Diagnostics ------------------------------------------------------- */
+
+/* `msg` with "# " before each line and a newline at the end, into `out`
+   (NULL: only counts). Returns the length. */
+static size_t pf__comment(char *out, const char *msg) {
+    size_t n = 0;
+
+    do {
+        size_t len = strcspn(msg, "\n");
+        if (out) {
+            memcpy(out + n, "# ", 2);
+            memcpy(out + n + 2, msg, len);
+            out[n + 2 + len] = '\n';
+        }
+        n += len + 3;
+        msg += len;
+        if (*msg)
+            msg++;
+    } while (*msg);
+    return n;
+}
+
+PF_API void pf_test_log(const char *fmt, ...) {
+    char small[512], *msg = small, *out;
+    va_list ap;
+    size_t n;
+    int len;
+
+    if (!fmt)
+        return;
+    va_start(ap, fmt);
+    len = vsnprintf(small, sizeof(small), fmt, ap);
+    va_end(ap);
+    if (len < 0)
+        return;
+    if ((size_t)len >= sizeof(small)) {
+        /* Cut short if there is no memory. */
+        msg = (char *)malloc((size_t)len + 1);
+        if (msg) {
+            va_start(ap, fmt);
+            vsnprintf(msg, (size_t)len + 1, fmt, ap);
+            va_end(ap);
+        } else {
+            msg = small;
+        }
+    }
+
+    /* In one write, so that messages of several threads do not mix. */
+    n = pf__comment(NULL, msg);
+    out = (char *)malloc(n);
+    if (out) {
+        pf__comment(out, msg);
+        fwrite(out, 1, n, stderr);
+        free(out);
+    } else {
+        fprintf(stderr, "# %s\n", msg);
+    }
+    fflush(stderr);
+    if (msg != small)
+        free(msg);
+}
+
 /* ---- Assertions -------------------------------------------------------- */
 
 static pf_assert_handler_fn pf__prev_handler;

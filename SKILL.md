@@ -110,7 +110,7 @@ thread fails at run time.
 | `strdup`, `strlcpy`, `asprintf`, `getline`, `qsort_r` | `pf_strdup`, `pf_strlcpy`, `pf_asprintf`, `pf_getline`, `pf_qsort_r` | string.h, stdlib.h |
 | `<uchar.h>`, hand-written UTF-8 code | `pf_utf8_*`, `pf_utf8_to_utf16`, ... | unicode.h |
 | `assert` with a custom failure hook | `PF_ASSERT`, `pf_set_assert_handler` | assert.h |
-| a unit-test framework | `pf_test_main`, suites of `pf_test_t` | test.h |
+| a unit-test framework | `pf_test_main`, suites of `pf_test_t`; diagnostics with `pf_test_log` | test.h |
 
 Names ending in `_*` or `*` are families; the header lists the
 members.

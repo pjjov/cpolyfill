@@ -52,10 +52,21 @@ static int t_seed(int seed, int i) {
     return i == 2 ? PF_TEST_FAIL : PF_TEST_PASS;
 }
 
+static int t_log(int seed, int i) {
+    (void)seed, (void)i;
+    pf_test_log("case %d: %s", 7, "odd");
+    pf_test_log("two\n\nlines\n");
+    pf_test_log("%s", "");
+    pf_test_log("%0600d|", 1);
+    return PF_TEST_PASS;
+}
+
 static const pf_test_t sample[] = {
-    { t_pass, "pass" },   { t_fail, "fail" }, { t_assert, "assert" },
-    { t_crash, "crash" }, { t_skip, "skip" }, { NULL, "todo" },
-    { t_slow, "slow" },   { t_seed, "seed" }, { 0 },
+    { t_pass, "pass" },     { t_fail, "fail" },
+    { t_assert, "assert" }, { t_crash, "crash" },
+    { t_skip, "skip" },     { NULL, "todo" },
+    { t_slow, "slow" },     { t_seed, "seed" },
+    { t_log, "log" },       { 0 },
 };
 
 static const pf_test_t other[] = {

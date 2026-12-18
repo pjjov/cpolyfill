@@ -39,13 +39,13 @@ static const char *const modes[] = {
 };
 
 static char output[8192];
+static char errors[8192];
 
 /* Runs the sample with up to 8 arguments (NULL-terminated); returns its
-   exit code, with its stdout in `output` (stderr is discarded). */
+   exit code, with its stdout in `output` and its stderr in `errors`. */
 static int run(const char *a0, ...) {
     const char *argv[12];
-    pf_spawn_opts_t opts;
-    pf_stream_t out;
+    pf_stream_t out, err;
     pf_exit_status_t st;
     size_t n;
     const char *data;
@@ -59,16 +59,19 @@ static int run(const char *a0, ...) {
     va_end(ap);
     argv[k] = NULL;
 
-    memset(&opts, 0, sizeof(opts));
-    opts.stdio[2].mode = PF_STDIO_NULL;
     PF_ASSERT_ALWAYS_EQ(pf_stream_buffer(&out, NULL), PF_OK);
+    PF_ASSERT_ALWAYS_EQ(pf_stream_buffer(&err, NULL), PF_OK);
     PF_ASSERT_ALWAYS_EQ(
-        pf_process_run(argv, &opts, NULL, &out, NULL, &st), PF_OK
+        pf_process_run(argv, NULL, NULL, &out, &err, &st), PF_OK
     );
     data = (const char *)pf_stream_buffer_data(&out, &n);
     PF_ASSERT_ALWAYS_LT(n, sizeof(output));
     memcpy(output, data, n + 1);
     pf_stream_close(&out);
+    data = (const char *)pf_stream_buffer_data(&err, &n);
+    PF_ASSERT_ALWAYS_LT(n, sizeof(errors));
+    memcpy(errors, data, n + 1);
+    pf_stream_close(&err);
     PF_ASSERT_ALWAYS(st.exited);
     return st.code;
 }
@@ -126,6 +129,42 @@ static int test_outcomes(int seed, int i) {
         HAS("\n# signal 6: aborted at iteration 0\n");
 #endif
     }
+    return 0;
+}
+
+static int test_log(int seed, int i) {
+    static const char head[] = "# case 7: odd\n# two\n# \n# lines\n# \n# 000";
+    int m;
+    (void)seed, (void)i;
+    NEED_SAMPLE();
+
+    for (m = 0; modes[m]; m++) {
+        size_t n;
+
+        PF_ASSERT_ALWAYS_EQ(run("--tap", modes[m], "sample:log", NULL), 0);
+        HAS("\nok 1 - sample/log\n");
+        LACKS("case 7");
+#if PF_OS_WINDOWS
+        {
+            /* stderr is in text mode. */
+            char *r = errors, *w = errors;
+            for (; *r; r++)
+                if (*r != '\r')
+                    *w++ = *r;
+            *w = '\0';
+        }
+#endif
+        PF_ASSERT_ALWAYS_MSG(
+            strncmp(errors, head, sizeof(head) - 1) == 0, "%s", errors
+        );
+        /* A message longer than any buffer comes whole. */
+        n = strlen(errors);
+        PF_ASSERT_ALWAYS_EQ(n, sizeof(head) - 1 - 3 + 600 + 2);
+        PF_ASSERT_ALWAYS_STR_EQ(errors + n - 4, "01|\n");
+    }
+    PF_ASSERT_ALWAYS_EQ(run("-q", "sample:log", NULL), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(output, "");
+    PF_ASSERT_ALWAYS(strstr(errors, "# case 7: odd") != NULL);
     return 0;
 }
 
@@ -215,7 +254,7 @@ static int test_select(int seed, int i) {
     PF_ASSERT_ALWAYS_EQ(
         run("--tap", "-r", "1", "--timeout", "0.2", "all", NULL), 1
     );
-    HAS("\n1..12\n");
+    HAS("\n1..13\n");
     PF_ASSERT_ALWAYS_EQ(run("--tap", "--", "other:a", NULL), 0);
     HAS("\n1..1\n");
 
@@ -301,8 +340,13 @@ static int test_usage(int seed, int i) {
 }
 
 pf_test_t suite_test[] = {
-    { test_skip_fn, "skip_fn" }, { test_outcomes, "outcomes" },
-    { test_timeout, "timeout" }, { test_repeat_seed, "repeat_seed" },
-    { test_select, "select" },   { test_report, "report" },
-    { test_usage, "usage" },     { 0 },
+    { test_skip_fn, "skip_fn" },
+    { test_outcomes, "outcomes" },
+    { test_log, "log" },
+    { test_timeout, "timeout" },
+    { test_repeat_seed, "repeat_seed" },
+    { test_select, "select" },
+    { test_report, "report" },
+    { test_usage, "usage" },
+    { 0 },
 };

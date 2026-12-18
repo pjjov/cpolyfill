@@ -88,7 +88,7 @@ static void run_scenario(enum backend be) {
     const char *s;
 
     if (getenv("PF_TEST_VERBOSE"))
-        fprintf(stderr, "# backend %s\n", backend_names[be]);
+        pf_test_log("backend %s", backend_names[be]);
 
     /* ---- multibyte -> UTF-32 ---- */
     conv_init(&c, be);

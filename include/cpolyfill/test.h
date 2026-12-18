@@ -60,6 +60,13 @@
                 Records why the test is skipped (printf format) and returns
                 PF_TEST_SKIP: `return pf_test_skip("no %s", what);`. The
                 remaining repetitions are not run.
+        void pf_test_log(const char *fmt, ...)
+                Prints a diagnostic message (printf format, no newline
+                needed) to stderr, each of its lines after "# ":
+                `pf_test_log("case %d: %s", k, what);`. From any thread,
+                and outside tests too. It comes before the test's result,
+                is not part of the report (--output), and is printed with
+                --quiet as well.
 
     Command line: `prog [options] [suite[:test]...]`, everything without
     selections (or with `all`). Selections may use the wildcards `*` and
@@ -89,7 +96,7 @@
     Notes:
     - Output of a test goes where the program's goes, between the report
       lines; a test that writes to stdout breaks TAP output to stdout
-      (use -o, or stderr).
+      (use -o, or pf_test_log).
     - A test returning PF_TEST_SKIP is reported as SKIP (in TAP `ok ...
       # SKIP reason`), also by `meson test`, which takes 77 to mean a skip.
     - In an isolated child, the assertion handler is replaced by one that
@@ -130,6 +137,7 @@ typedef struct pf_suite_t {
 
 PF_API int pf_test_main(int argc, char **argv, const pf_suite_t *suites);
 PF_PRINTF(1, 2) PF_API int pf_test_skip(const char *fmt, ...);
+PF_PRINTF(1, 2) PF_API void pf_test_log(const char *fmt, ...);
 
 PF_END_DECLS
 
