@@ -7,8 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Guidance for AI coding agents working on cpolyfill. Read
 [README.md](README.md) for what the library is; this file is about how
-to change it. For adding or changing a module, follow
-[SKILL.md](SKILL.md).
+to change it.
 
 ## Working with the maintainer
 
@@ -103,16 +102,8 @@ Before finishing a change, run the tests in the variants of the README's
 miss. Reconfigure an existing build directory with
 `meson setup <dir> --reconfigure`.
 
-Known failures on Linux that predate current work; don't chase them
-unless asked:
-
-- `build-tsan`: the `assert`, `exception`, `test`, `overflow` and
-  `std_names` suites, and `cxx11`/`cxx20` (ThreadSanitizer cannot follow
-  `longjmp`).
-- `build-m32`: `cpolyfill/headers` (`check_headers.py` links without
-  `-m32`).
-
-Compare against `git stash` before you blame or claim a failure.
+All of them pass on Linux. Compare against `git stash` before you blame
+or claim a failure.
 
 Windows, macOS and the BSDs cannot be tested from a Linux machine. Keep
 code that only runs there small, follow the existing patterns in
