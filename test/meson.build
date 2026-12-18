@@ -202,9 +202,16 @@ if python.found()
     foreach part : cc.cmd_array()
         compiler_args += ['--cc', part]
     endforeach
+    # Such as -m32, which decides what the library can be linked with.
+    foreach arg : get_option('c_args')
+        compiler_args += '--cc=' + arg
+    endforeach
     if add_languages('cpp', required: false, native: false)
         foreach part : meson.get_compiler('cpp').cmd_array()
             compiler_args += ['--cxx', part]
+        endforeach
+        foreach arg : get_option('cpp_args')
+            compiler_args += '--cxx=' + arg
         endforeach
     endif
 
@@ -212,11 +219,10 @@ if python.found()
     foreach header : public_headers
         checker_args += ['--header', header]
     endforeach
+    foreach arg : get_option('c_link_args')
+        checker_args += '--link-arg=' + arg
+    endforeach
     # A sanitized library needs the sanitizer runtime to link.
-    sanitize = get_option('b_sanitize')
-    if meson.version().version_compare('>= 1.8')
-        sanitize = ','.join(sanitize)
-    endif
     if not is_msvc and sanitize not in ['', 'none']
         checker_args += '--link-arg=-fsanitize=' + sanitize
     endif
