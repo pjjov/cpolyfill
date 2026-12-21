@@ -122,6 +122,62 @@ static int test_addresses(int seed, int i) {
     return 0;
 }
 
+static const char *host(const pf_sockaddr_t *a) {
+    static char buf[INET6_ADDRSTRLEN];
+    ptrdiff_t n = pf_sockaddr_host(a, buf, sizeof(buf));
+    PF_ASSERT_ALWAYS_GE(n, 0);
+    PF_ASSERT_ALWAYS_EQ((size_t)n, strlen(buf));
+    return buf;
+}
+
+static int test_host(int seed, int i) {
+    pf_sockaddr_t a;
+    uint16_t raw[sizeof(struct sockaddr_in6) / 2 + 1];
+    char buf[INET6_ADDRSTRLEN];
+    (void)seed, (void)i;
+
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_ip(&a, "10.1.2.3", 80), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "10.1.2.3");
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_host(&a, NULL, 0), 8);
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_host(&a, buf, 9), 8);
+    buf[0] = 'x';
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_host(&a, buf, 8), PF_ERANGE);
+    PF_ASSERT_ALWAYS_STR_EQ(buf, "");
+
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_ip(&a, "2001:db8::1", 80), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "2001:db8::1");
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_ip(&a, "fe80::1%1", 80), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "fe80::1");
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_ip(&a, "::ffff:1.2.3.4", 80), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_family(&a), AF_INET6);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "1.2.3.4");
+    /* aligned for struct sockaddr, but not for struct sockaddr_in6 */
+    memcpy(raw + 1, &a.u.in6, sizeof(a.u.in6));
+    PF_ASSERT_ALWAYS_EQ(
+        pf_sockaddr_host_sa(
+            (const struct sockaddr *)(const void *)(raw + 1), buf, sizeof(buf)
+        ),
+        7
+    );
+    PF_ASSERT_ALWAYS_STR_EQ(buf, "1.2.3.4");
+    /* not mapped, though similar */
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_ip(&a, "1::ffff:102:304", 80), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "1::ffff:102:304");
+
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_unix(&a, "/tmp/x.sock"), 0);
+    PF_ASSERT_ALWAYS_STR_EQ(host(&a), "");
+
+    memset(&a, 0, sizeof(a));
+    buf[0] = 'x';
+    PF_ASSERT_ALWAYS_EQ(
+        pf_sockaddr_host(&a, buf, sizeof(buf)), PF_EAFNOSUPPORT
+    );
+    PF_ASSERT_ALWAYS_STR_EQ(buf, "");
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_host(NULL, buf, sizeof(buf)), PF_EINVAL);
+    PF_ASSERT_ALWAYS_EQ(pf_sockaddr_host_sa(NULL, buf, sizeof(buf)), PF_EINVAL);
+    return 0;
+}
+
 static int test_resolve(int seed, int i) {
     pf_sockaddr_t out[8];
     char host[64], serv[16];
@@ -684,6 +740,7 @@ static int test_stream(int seed, int i) {
 
 pf_test_t suite_socket[] = {
     { test_addresses, "addresses" },
+    { test_host, "host" },
     { test_resolve, "resolve" },
     { test_tcp, "tcp" },
     { test_tcp_dual, "tcp_dual" },

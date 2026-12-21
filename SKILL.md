@@ -85,6 +85,7 @@ thread fails at run time.
 | `fork`+`exec`, `popen`, `CreateProcess` | `pf_spawn`, `pf_process_run` | process.h |
 | `signal(SIGINT, ...)`, `SetConsoleCtrlHandler` | `pf_shutdown_init`, `pf_shutdown_requested` | signal.h |
 | Winsock / BSD socket `#ifdef`s | `pf_socket`, `pf_tcp_connect`, `pf_tcp_listen` | socket.h |
+| a client's address for logs and limits | `pf_sockaddr_host` (no port; IPv4-mapped as IPv4) | socket.h |
 | `sendfile` / `TransmitFile` | `pf_sendfile` (may send less than asked; 0 at the end of the file) | socket.h |
 | `getaddrinfo` | `pf_resolve`; with a deadline `pf_resolve_until` | socket.h |
 | a lookup that must not block | `pf_lookup_start` + `pf_lookup_wait` or the poller | lookup.h |
@@ -108,9 +109,9 @@ thread fails at run time.
 | `typeof`, `static_assert`, `alignas`, `nullptr` | `PF_TYPEOF`, `PF_STATIC_ASSERT`, `PF_ALIGNAS`, `PF_NULLPTR` | stdc.h |
 | `__attribute__`, `__declspec` | `PF_PRINTF`, `PF_NORETURN`, `PF_UNUSED`, ... | attribute.h |
 | `strdup`, `strlcpy`, `asprintf`, `getline`, `qsort_r` | `pf_strdup`, `pf_strlcpy`, `pf_asprintf`, `pf_getline`, `pf_qsort_r` | string.h, stdlib.h |
+| `memcmp` on secrets, `timingsafe_bcmp`, `memset_s` | `pf_memequal_ct`, `pf_memset_explicit` | string.h |
 | `<uchar.h>`, hand-written UTF-8 code | `pf_utf8_*`, `pf_utf8_to_utf16`, ... | unicode.h |
 | `assert` with a custom failure hook | `PF_ASSERT`, `pf_set_assert_handler` | assert.h |
-| `memcmp` on secrets, `timingsafe_bcmp`, `memset_s` | `pf_memequal_ct`, `pf_memset_explicit` | string.h |
 | a unit-test framework | `pf_test_main`, suites of `pf_test_t`; diagnostics with `pf_test_log` | test.h |
 
 Names ending in `_*` or `*` are families; the header lists the

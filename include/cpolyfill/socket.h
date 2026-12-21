@@ -52,6 +52,19 @@
                 id), the path of an AF_UNIX address ("@name" if abstract,
                 "" if unnamed): the length, PF_ERANGE if `buf` is too
                 small, only the length with `buf == NULL`.
+        ptrdiff_t pf_sockaddr_host(const pf_sockaddr_t *a, char *buf,
+                                   size_t size)
+        ptrdiff_t pf_sockaddr_host_sa(const struct sockaddr *sa, char *buf,
+                                      size_t size)
+                The IP address alone, without port or scope id, for logs
+                and limits per client: "10.0.0.1", "::1". An IPv4-mapped
+                IPv6 address ("::ffff:10.0.0.1") is written as IPv4, so a
+                client looks the same on IPv4 and dual-stack sockets. ""
+                for AF_UNIX, PF_EAFNOSUPPORT for other families. Returns
+                like pf_sockaddr_format, but `buf` is "" after an error.
+                INET6_ADDRSTRLEN bytes are always enough. The second
+                takes an address from another library, which must be as
+                long as its family needs.
 
     Sockets:
 
@@ -299,6 +312,10 @@ PF_API int pf_sockaddr_set_port(pf_sockaddr_t *a, unsigned port);
 PF_API bool pf_sockaddr_equal(const pf_sockaddr_t *a, const pf_sockaddr_t *b);
 PF_API ptrdiff_t
 pf_sockaddr_format(const pf_sockaddr_t *a, char *buf, size_t size);
+PF_API ptrdiff_t
+pf_sockaddr_host(const pf_sockaddr_t *a, char *buf, size_t size);
+PF_API ptrdiff_t
+pf_sockaddr_host_sa(const struct sockaddr *sa, char *buf, size_t size);
 
 PF_API int pf_socket(
     pf_socket_t *s, int family, int type, int protocol, unsigned flags

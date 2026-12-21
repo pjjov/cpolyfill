@@ -288,6 +288,53 @@ pf_sockaddr_format(const pf_sockaddr_t *a, char *buf, size_t size) {
     return pf__copy_out(buf, size, tmp, len);
 }
 
+PF_API ptrdiff_t
+pf_sockaddr_host_sa(const struct sockaddr *sa, char *buf, size_t size) {
+    static const unsigned char mapped[12] = { 0, 0, 0, 0, 0,    0,
+                                              0, 0, 0, 0, 0xff, 0xff };
+    char ip[INET6_ADDRSTRLEN] = "";
+    unsigned char addr[16];
+
+    if (buf && size)
+        buf[0] = 0;
+    if (!sa)
+        return PF_EINVAL;
+    /* Copied by offset: `sa` may be less aligned than its real type. */
+    switch (sa->sa_family) {
+    case AF_INET:
+        memcpy(
+            addr, (const char *)sa + offsetof(struct sockaddr_in, sin_addr), 4
+        );
+        if (!pf_inet_ntop(AF_INET, addr, ip, sizeof(ip)))
+            return PF_EINVAL;
+        break;
+    case AF_INET6: {
+        bool v4;
+        memcpy(
+            addr,
+            (const char *)sa + offsetof(struct sockaddr_in6, sin6_addr),
+            16
+        );
+        v4 = memcmp(addr, mapped, sizeof(mapped)) == 0;
+        if (!pf_inet_ntop(
+                v4 ? AF_INET : AF_INET6, v4 ? addr + 12 : addr, ip, sizeof(ip)
+            ))
+            return PF_EINVAL;
+        break;
+    }
+    case AF_UNIX:
+        break;
+    default:
+        return PF_EAFNOSUPPORT;
+    }
+    return pf__copy_out(buf, size, ip, strlen(ip));
+}
+
+PF_API ptrdiff_t
+pf_sockaddr_host(const pf_sockaddr_t *a, char *buf, size_t size) {
+    return pf_sockaddr_host_sa(a ? &a->u.sa : NULL, buf, size);
+}
+
 /* ---- Creating sockets -------------------------------------------------- */
 
 #if PF_OS_WINDOWS
