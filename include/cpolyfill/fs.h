@@ -78,7 +78,8 @@
         int pf_lstat(const char *path, pf_stat_t *st)
         int pf_fstat(int fd, pf_stat_t *st)
                 On Windows symbolic links and junctions (reparse points
-                that name another path) are PF_FILE_SYMLINK; `perm` is
+                that name another path) are PF_FILE_SYMLINK, and only
+                pf_lstat reports AF_UNIX sockets as PF_FILE_SOCKET; `perm` is
                 0444 or 0666 depending on the read-only attribute, with
                 0111 for directories and programs.
         bool pf_exists(const char *path)        (follows symlinks)

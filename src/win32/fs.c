@@ -48,6 +48,8 @@ typedef struct pf__reparse {
 } pf__reparse;
 
 #define PF__REPARSE_SIZE (16 * 1024) /* MAXIMUM_REPARSE_DATA_BUFFER_SIZE */
+/* IO_REPARSE_TAG_AF_UNIX, which older SDKs lack. */
+#define PF__REPARSE_TAG_AF_UNIX 0x80000023UL
 
 /* Converts `path` into `w`, or returns -1 with errno from the function it
    is used in. */
@@ -557,6 +559,7 @@ static int pf__stat_handle(HANDLE h, const char *path, pf_stat_t *st) {
     FILE_BASIC_INFO basic;
     FILE_ATTRIBUTE_TAG_INFO tag;
     DWORD type = GetFileType(h);
+    bool reparse;
 
     memset(st, 0, sizeof(*st));
     if (type == FILE_TYPE_CHAR || type == FILE_TYPE_PIPE) {
@@ -568,12 +571,14 @@ static int pf__stat_handle(HANDLE h, const char *path, pf_stat_t *st) {
     if (!GetFileInformationByHandle(h, &bi))
         return pf_error_last_win32();
 
-    if ((bi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+    reparse = (bi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
         && GetFileInformationByHandleEx(
-            h, FileAttributeTagInfo, &tag, sizeof(tag)
-        )
-        && pf__is_name_surrogate(tag.ReparseTag))
+                  h, FileAttributeTagInfo, &tag, sizeof(tag)
+        );
+    if (reparse && pf__is_name_surrogate(tag.ReparseTag))
         st->type = PF_FILE_SYMLINK; /* only when opened without following */
+    else if (reparse && tag.ReparseTag == PF__REPARSE_TAG_AF_UNIX)
+        st->type = PF_FILE_SOCKET; /* likewise */
     else if (bi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         st->type = PF_FILE_DIR;
     else
