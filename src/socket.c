@@ -1641,6 +1641,37 @@ PF_API int pf_unix_listen(pf_socket_t *s, const char *path, int backlog) {
     return PF_OK;
 }
 
+/* Whether `path` is a socket nobody listens on. */
+static bool pf__unix_stale(const char *path) {
+    struct timespec deadline;
+    pf_sockaddr_t a;
+    pf_socket_t c;
+    pf_stat_t st;
+    int rc;
+
+    if (path[0] == '@' || pf_lstat(path, &st) != 0 || st.type != PF_FILE_SOCKET)
+        return false;
+    /* With a deadline: a server with a full backlog would block us. */
+    if (pf_clock_gettime(PF_CLOCK_REALTIME, &deadline) != 0
+        || pf_sockaddr_unix(&a, path) != 0
+        || pf_socket(&c, AF_UNIX, SOCK_STREAM, 0, 0) != 0)
+        return false;
+    deadline.tv_sec += 1;
+    rc = pf_connect(c, &a, &deadline);
+    pf_socket_close(c);
+    return rc == PF_ECONNREFUSED;
+}
+
+PF_API int pf_unix_listen_replace(
+    pf_socket_t *s, const char *path, int backlog
+) {
+    int rc = pf_unix_listen(s, path, backlog);
+
+    if (rc == PF_EADDRINUSE && pf__unix_stale(path) && pf_unlink(path) == 0)
+        rc = pf_unix_listen(s, path, backlog);
+    return rc;
+}
+
 /* ---- Streams ----------------------------------------------------------- */
 
 #define PF__CTX_SOCK(ctx) ((pf_socket_t)(uintptr_t)(ctx))

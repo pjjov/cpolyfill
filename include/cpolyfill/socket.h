@@ -215,6 +215,18 @@
         int pf_unix_connect(pf_socket_t *s, const char *path)
         int pf_unix_listen(pf_socket_t *s, const char *path, int backlog)
                 AF_UNIX stream sockets (pf_sockaddr_unix paths).
+        int pf_unix_listen_replace(pf_socket_t *s, const char *path,
+                                   int backlog)
+                pf_unix_listen, but a socket left at `path` by a program
+                that is gone (connecting to it is refused) is removed
+                first. PF_EADDRINUSE, with nothing removed, if someone
+                answers on it, if that cannot be told, or if `path` is
+                any other kind of file, symbolic links included. Checking
+                and removing are separate steps: programs that may start
+                at the same moment on one path need a lock of their own
+                (pf_lock_file). The BSDs and macOS also refuse
+                connections when a server's backlog is full, which looks
+                the same as a server that is gone.
         int pf_stream_from_socket(pf_stream_t *st, pf_socket_t s, bool own)
                 A pf_stream_t (<cpolyfill/io.h>) on a connected socket,
                 closed with the stream if `own`.
@@ -418,6 +430,9 @@ PF_API int pf_tcp_listen(
 );
 PF_API int pf_unix_connect(pf_socket_t *s, const char *path);
 PF_API int pf_unix_listen(pf_socket_t *s, const char *path, int backlog);
+PF_API int pf_unix_listen_replace(
+    pf_socket_t *s, const char *path, int backlog
+);
 PF_API int pf_stream_from_socket(pf_stream_t *st, pf_socket_t s, bool own);
 
 PF_END_DECLS

@@ -18,6 +18,7 @@
 #if PF_OS_POSIX
     #include <fcntl.h>
     #include <signal.h>
+    #include <unistd.h>
 #endif
 
 #include "check.h"
@@ -445,6 +446,78 @@ static int test_unix(int seed, int i) {
     return 0;
 }
 
+static int test_unix_replace(int seed, int i) {
+    char dir[PF_PATH_MAX];
+    const char *path, *other;
+    pf_socket_t lst, c, a;
+    pf_stat_t st;
+    (void)seed, (void)i;
+
+    test_tmpdir(dir, sizeof(dir));
+    path = test_path(0, dir, "s");
+    other = test_path(1, dir, "other");
+
+    /* nothing there, then a socket in use */
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&lst, path, 0), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&a, path, 0), PF_EADDRINUSE);
+    PF_ASSERT_ALWAYS(a == PF_SOCKET_INVALID);
+    PF_ASSERT_ALWAYS_EQ(pf_lstat(path, &st), 0);
+    PF_ASSERT_ALWAYS_EQ(st.type, PF_FILE_SOCKET);
+
+    /* left behind */
+    pf_socket_close(lst);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen(&lst, path, 0), PF_EADDRINUSE);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&lst, path, 0), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_connect(&c, path), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_accept(lst, &a, NULL, 0), 0);
+    pf_socket_close(a);
+    pf_socket_close(c);
+    pf_socket_close(lst);
+
+    /* other files stay */
+    PF_ASSERT_ALWAYS_EQ(pf_write_file(other, "keep", 4, 0), 0);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&a, other, 0), PF_EADDRINUSE);
+    PF_ASSERT_ALWAYS_EQ(pf_file_size(other), 4);
+#if PF_OS_POSIX
+    {
+        /* a link to a stale socket */
+        const char *link = test_path(2, dir, "link");
+        PF_ASSERT_ALWAYS_EQ(symlink(path, link), 0);
+        PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&a, link, 0), PF_EADDRINUSE);
+        PF_ASSERT_ALWAYS(pf_is_symlink(link));
+        PF_ASSERT_ALWAYS_EQ(pf_lstat(path, &st), 0);
+    }
+#endif
+#if PF_OS_LINUX
+    {
+        /* a busy server, whose backlog is full */
+        pf_socket_t fill[8];
+        pf_sockaddr_t addr;
+        int n = 0, rc = 0;
+
+        PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&lst, path, 1), 0);
+        PF_ASSERT_ALWAYS_EQ(pf_sockaddr_unix(&addr, path), 0);
+        while (n < 8 && !rc) {
+            PF_ASSERT_ALWAYS_EQ(
+                pf_socket(&fill[n], AF_UNIX, SOCK_STREAM, 0, PF_SOCK_NONBLOCK),
+                0
+            );
+            rc = pf_connect(fill[n++], &addr, NULL);
+        }
+        PF_ASSERT_ALWAYS_EQ(rc, PF_EAGAIN);
+        PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&a, path, 0), PF_EADDRINUSE);
+        PF_ASSERT_ALWAYS_EQ(pf_lstat(path, &st), 0);
+        while (n > 0)
+            pf_socket_close(fill[--n]);
+        pf_socket_close(lst);
+    }
+#endif
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(NULL, path, 0), PF_EINVAL);
+    PF_ASSERT_ALWAYS_EQ(pf_unix_listen_replace(&a, NULL, 0), PF_EINVAL);
+    PF_ASSERT_ALWAYS_EQ(pf_remove_all(dir), 0);
+    return 0;
+}
+
 static int test_socketpair(int seed, int i) {
     pf_socket_t s[2];
     char buf[8];
@@ -749,6 +822,7 @@ pf_test_t suite_socket[] = {
     { test_nonblocking, "nonblocking" },
     { test_udp, "udp" },
     { test_unix, "unix" },
+    { test_unix_replace, "unix_replace" },
     { test_socketpair, "socketpair" },
     { test_epipe, "epipe" },
     { test_sendfile, "sendfile" },
