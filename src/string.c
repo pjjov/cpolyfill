@@ -255,6 +255,21 @@ PF_API void *pf_memset_explicit(void *s, int c, size_t n) {
     return s;
 }
 
+/* Volatile, so every byte is read whatever the earlier ones held: the
+   compiler can neither leave the loop early nor call memcmp. */
+PF_API bool pf_memequal_ct(const void *a, const void *b, size_t n) {
+    const volatile unsigned char *x = (const volatile unsigned char *)a;
+    const volatile unsigned char *y = (const volatile unsigned char *)b;
+    unsigned char diff = 0;
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        unsigned char p = x[i], q = y[i];
+        diff |= (unsigned char)(p ^ q);
+    }
+    return diff == 0;
+}
+
 PF_API int pf_vasprintf(char **strp, const char *fmt, va_list ap) {
     va_list copy;
     char small[256];

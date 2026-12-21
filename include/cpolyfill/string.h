@@ -47,13 +47,18 @@
         void *pf_memset_explicit(void *s, int c, size_t n)
                 memset that is not optimised away (C23), for wiping
                 secrets.
+        bool pf_memequal_ct(const void *a, const void *b, size_t n)
+                Whether `n` bytes are equal, in a time that depends only
+                on `n`, for comparing secrets (memcmp stops at the first
+                difference, which tells an attacker where it is).
         int pf_asprintf(char **strp, const char *fmt, ...)
         int pf_vasprintf(char **strp, const char *fmt, va_list ap)
                 sprintf into new memory. Return the length, or -1 with
                 `*strp` set to NULL.
 
     Standard names, with PF_STD_NAMES or PF_STD_NAMES_STRING: every
-    function above under its name without `pf_`, but only where the library
+    function above (except pf_memequal_ct, which has no standard name)
+    under its name without `pf_`, but only where the library
     found it missing when it was built (or deprecated, like MSVC's
     `strdup`). Where the system has one, its declaration is used, so the
     consumer's feature macros (_GNU_SOURCE, _POSIX_C_SOURCE, ...) still
@@ -72,6 +77,9 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <string.h>
+#ifndef __cplusplus
+    #include <stdbool.h>
+#endif
 
 PF_BEGIN_DECLS
 
@@ -92,6 +100,7 @@ PF_API char *pf_stpcpy(char *dst, const char *src);
 PF_API char *pf_stpncpy(char *dst, const char *src, size_t n);
 PF_API void *pf_memccpy(void *dst, const void *src, int c, size_t n);
 PF_API void *pf_memset_explicit(void *s, int c, size_t n);
+PF_API bool pf_memequal_ct(const void *a, const void *b, size_t n);
 PF_PRINTF(2, 3) PF_API int pf_asprintf(char **strp, const char *fmt, ...);
 PF_PRINTF(2, 0)
 PF_API int pf_vasprintf(char **strp, const char *fmt, va_list ap);

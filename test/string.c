@@ -262,6 +262,32 @@ static int test_memset_explicit(int seed, int i) {
     return 0;
 }
 
+static int test_memequal_ct(int seed, int i) {
+    unsigned char a[64], b[64];
+    size_t k;
+    int bit;
+    (void)seed, (void)i;
+
+    for (k = 0; k < sizeof(a); k++)
+        a[k] = b[k] = (unsigned char)(k * 37);
+    PF_ASSERT_ALWAYS(pf_memequal_ct(a, b, sizeof(a)));
+    PF_ASSERT_ALWAYS(pf_memequal_ct(a, a, sizeof(a)));
+    for (k = 0; k < sizeof(a); k++) {
+        for (bit = 0; bit < 8; bit++) {
+            b[k] ^= (unsigned char)(1 << bit);
+            PF_ASSERT_ALWAYS(!pf_memequal_ct(a, b, sizeof(a)));
+            PF_ASSERT_ALWAYS(pf_memequal_ct(a, b, k)); /* not read */
+            b[k] ^= (unsigned char)(1 << bit);
+        }
+    }
+    /* differences that cancel out, and bytes after a NUL */
+    b[0] ^= 1, b[1] ^= 1;
+    PF_ASSERT_ALWAYS(!pf_memequal_ct(a, b, sizeof(a)));
+    PF_ASSERT_ALWAYS(!pf_memequal_ct("a\0b", "a\0c", 3));
+    PF_ASSERT_ALWAYS(pf_memequal_ct(NULL, NULL, 0));
+    return 0;
+}
+
 static int test_asprintf(int seed, int i) {
     char *s = (char *)1;
     char big[1000];
@@ -290,9 +316,15 @@ static int test_asprintf(int seed, int i) {
 }
 
 pf_test_t suite_string[] = {
-    { test_dup, "dup" },           { test_strnlen, "strnlen" },
-    { test_strlcpy, "strlcpy" },   { test_casecmp, "casecmp" },
-    { test_tokens, "tokens" },     { test_search, "search" },
-    { test_copy, "copy" },         { test_memset_explicit, "memset_explicit" },
-    { test_asprintf, "asprintf" }, { 0 },
+    { test_dup, "dup" },
+    { test_strnlen, "strnlen" },
+    { test_strlcpy, "strlcpy" },
+    { test_casecmp, "casecmp" },
+    { test_tokens, "tokens" },
+    { test_search, "search" },
+    { test_copy, "copy" },
+    { test_memset_explicit, "memset_explicit" },
+    { test_memequal_ct, "memequal_ct" },
+    { test_asprintf, "asprintf" },
+    { 0 },
 };
