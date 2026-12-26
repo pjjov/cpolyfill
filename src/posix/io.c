@@ -119,6 +119,22 @@ PF_API int pf_ftruncate(int fd, pf_off_t size) {
 
 PF_API int pf_dup(int fd) { return dup(fd); }
 
+PF_API int pf_dup_cloexec(int fd) {
+#ifdef F_DUPFD_CLOEXEC
+    return fcntl(fd, F_DUPFD_CLOEXEC, 0);
+#else
+    int copy = fcntl(fd, F_DUPFD, 0);
+
+    if (copy >= 0 && fcntl(copy, F_SETFD, FD_CLOEXEC) != 0) {
+        int err = errno;
+        close(copy);
+        errno = err;
+        return -1;
+    }
+    return copy;
+#endif
+}
+
 PF_API int pf_dup2(int fd, int fd2) {
     int rc;
 

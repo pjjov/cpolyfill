@@ -73,9 +73,24 @@ static int test_fd(int seed, int i) {
     PF_ASSERT_ALWAYS_EQ(pf_lseek(fd3, 0, SEEK_CUR), (pf_off_t)5 << 30);
 
     PF_ASSERT_ALWAYS_EQ(pf_close(fd3), 0);
+#if !PF_OS_WINDOWS
+    PF_ASSERT_ALWAYS(!(fcntl(fd2, F_GETFD) & FD_CLOEXEC));
+#endif
+
+    /* The flag belongs to the copy, whatever the original has. */
+    fd3 = pf_dup_cloexec(fd2);
+    PF_ASSERT_ALWAYS(fd3 >= 0 && fd3 != fd2);
+    PF_ASSERT_ALWAYS_EQ(pf_lseek(fd3, 0, SEEK_CUR), (pf_off_t)5 << 30);
+#if !PF_OS_WINDOWS
+    PF_ASSERT_ALWAYS(fcntl(fd3, F_GETFD) & FD_CLOEXEC);
+    PF_ASSERT_ALWAYS(!(fcntl(fd2, F_GETFD) & FD_CLOEXEC));
+#endif
+    PF_ASSERT_ALWAYS_EQ(pf_close(fd3), 0);
     PF_ASSERT_ALWAYS_EQ(pf_close(fd2), 0);
     PF_ASSERT_ALWAYS_EQ(pf_close(fd), 0);
     PF_ASSERT_ALWAYS_EQ(pf_close(fd), -1);
+    PF_ASSERT_ALWAYS_EQ(errno, EBADF);
+    PF_ASSERT_ALWAYS_EQ(pf_dup_cloexec(fd), -1);
     PF_ASSERT_ALWAYS_EQ(errno, EBADF);
 
     PF_ASSERT_ALWAYS_EQ(

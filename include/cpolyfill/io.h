@@ -33,6 +33,12 @@
                 Writes the file's data and metadata to the device.
         int pf_ftruncate(int fd, pf_off_t size)
         int pf_dup(int fd)
+        int pf_dup_cloexec(int fd)
+                dup(). Child processes inherit the new descriptor of
+                pf_dup, whatever the flag of `fd` is, but not the one of
+                pf_dup_cloexec. That one has no moment in which a process
+                started by another thread could inherit it, except on
+                Windows and on systems without F_DUPFD_CLOEXEC.
         int pf_dup2(int fd, int fd2)
                 dup2() returns `fd2`, also on Windows.
 
@@ -232,6 +238,7 @@ PF_API pf_off_t pf_lseek(int fd, pf_off_t off, int whence);
 PF_API int pf_fsync(int fd);
 PF_API int pf_ftruncate(int fd, pf_off_t size);
 PF_API int pf_dup(int fd);
+PF_API int pf_dup_cloexec(int fd);
 PF_API int pf_dup2(int fd, int fd2);
 
 PF_API FILE *pf_fopen(const char *path, const char *mode);

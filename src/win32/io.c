@@ -126,6 +126,23 @@ PF_API int pf_ftruncate(int fd, pf_off_t size) {
 
 PF_API int pf_dup(int fd) { return _dup(fd); }
 
+PF_API int pf_dup_cloexec(int fd) {
+    /* _dup always makes an inheritable handle. */
+    int copy = _dup(fd);
+
+    if (copy >= 0
+        && !SetHandleInformation(
+            (HANDLE)_get_osfhandle(copy), HANDLE_FLAG_INHERIT, 0
+        )) {
+        int rc = pf__errno_win32();
+        int err = errno;
+        _close(copy);
+        errno = err;
+        return rc;
+    }
+    return copy;
+}
+
 PF_API int pf_dup2(int fd, int fd2) {
     if (_dup2(fd, fd2) != 0)
         return -1;
